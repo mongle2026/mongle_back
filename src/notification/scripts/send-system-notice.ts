@@ -13,11 +13,12 @@ import { runNoticeScript } from './notice-script.util';
 runNoticeScript({
   status: NotificationStatus.SYSTEM,
   usage: 'npm run notify:system -- "<제목>" "<내용>"',
-  audience: '모든 회원(시스템 알림을 끈 회원 제외)과 로그인하지 않은 기기',
+  audience:
+    '모든 회원(시스템 알림을 끈 회원은 목록에만)과 로그인하지 않은 기기',
   send: async (service, notice) => {
-    const { memberCount, guestTokenCount } =
+    const { memberCount, pushMemberCount, guestTokenCount } =
       await service.broadcastSystemNotice(notice);
 
-    return `공지 발송 완료: 회원 ${memberCount}명, 로그인하지 않은 기기 ${guestTokenCount}대`;
+    return `공지 발송 완료: 회원 ${memberCount}명(푸시 ${pushMemberCount}명), 로그인하지 않은 기기 ${guestTokenCount}대`;
   },
 });

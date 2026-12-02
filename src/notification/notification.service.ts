@@ -55,6 +55,13 @@ export const isKstNightTime = (date: Date) => {
 // now: 바로 보낸다, later: 아침에 모아서 보낸다, none: 목록에만 남긴다
 type PushTiming = 'now' | 'later' | 'none';
 
+/*
+ * 알림 설정을 끄면 푸시만 오지 않고 목록에는 남는다.
+ * 이벤트(광고성 정보)는 수신 동의(이벤트 알림 켬)한 사람에게만 보내야 해서, 끄면 목록에도 남기지 않는다. (정보통신망법 제50조)
+ */
+const isListedWhenSettingDisabled = (settingKey: NotificationSettingKey) =>
+  settingKey !== NotificationSettingKey.EVENT;
+
 // Expo 푸시 토큰 형식: ExponentPushToken[xxxx] 또는 ExpoPushToken[xxxx]
 const EXPO_PUSH_TOKEN_PATTERN = /^Expo(nent)?PushToken\[.+\]$/;
 
@@ -112,7 +119,8 @@ export class NotificationService {
 
   /*
    * 알림 목록에 저장하고 푸시를 보낸다.
-   * 받는 사람이 해당 알림을 꺼두었으면 목록에도 남기지 않는다. 운영 조치 안내(ALWAYS_DELIVERED_STATUSES)는 끌 수 없다.
+   * 받는 사람이 해당 알림을 꺼두었으면 목록에만 남기고 푸시는 보내지 않는다. (이벤트는 목록에도 남기지 않는다)
+   * 운영 조치 안내(ALWAYS_DELIVERED_STATUSES)는 끌 수 없다.
    * 야간 알림을 꺼두었으면 밤에는 목록에만 남기고 푸시는 아침에 모아서 보낸다.
    * 받는 사람과 알림을 만든 사람(actor)이 차단 사이(누가 차단했든)면 목록에도 남기지 않는다.
    * 차단하기 전에 이미 남은 알림은 목록에 그대로 둔다.
@@ -134,11 +142,13 @@ export class NotificationService {
         ALWAYS_DELIVERED_STATUSES.has(input.status) ||
         (await this.isSettingEnabled(input.userId, settingKey));
 
-      if (!enabled) {
+      if (!enabled && !isListedWhenSettingDisabled(settingKey)) {
         return;
       }
 
-      const pushTiming = await this.getPushTiming(input.userId, settingKey);
+      const pushTiming = enabled
+        ? await this.getPushTiming(input.userId, settingKey)
+        : 'none';
 
       const notification = await this.notificationRepository.save(
         this.notificationRepository.create({
@@ -230,7 +240,8 @@ export class NotificationService {
 
   /*
    * 공지 · 이벤트 알림을 한꺼번에 보낸다.
-   * 회원: notify 와 같은 규칙이다. 꺼둔 사람은 빼고, 목록에 남기고, 야간 알림을 끈 사람은 밤에 생긴 푸시를 아침으로 미룬다.
+   * 회원: notify 와 같은 규칙이다. 꺼둔 사람은 목록에만 남기고(이벤트는 목록에서도 뺀다),
+   * 야간 알림을 끈 사람은 밤에 생긴 푸시를 아침으로 미룬다.
    * 제목 · 내용은 알림에 저장한다. 아침으로 미룬 푸시와 알림 목록이 같은 문구를 보여준다.
    */
   private async broadcastNotice(
@@ -253,7 +264,9 @@ export class NotificationService {
       channelId: settingKey,
     };
 
+    // 목록에 남긴 회원 수 · 그중 푸시를 받을 회원 수(아침으로 미룬 사람 포함)
     let memberCount = 0;
+    let pushMemberCount = 0;
     let guestTokenCount = 0;
 
     for (let lastUserId = 0; ; ) {
@@ -287,11 +300,16 @@ export class NotificationService {
         enabledByUserKey.get(`${userId}:${key}`) ??
         NOTIFICATION_SETTING_DEFAULTS[key];
 
+      // 푸시를 받을 사람
       const targetIds = userIds.filter((userId) =>
         isEnabled(userId, settingKey),
       );
+      // 목록에 남길 사람
+      const listedIds = isListedWhenSettingDisabled(settingKey)
+        ? userIds
+        : targetIds;
 
-      if (targetIds.length === 0) {
+      if (listedIds.length === 0) {
         continue;
       }
 
@@ -305,7 +323,7 @@ export class NotificationService {
       );
 
       await this.notificationRepository.insert(
-        targetIds.map((userId) => ({
+        listedIds.map((userId) => ({
           userId,
           type,
           status,
@@ -329,7 +347,8 @@ export class NotificationService {
         );
       }
 
-      memberCount += targetIds.length;
+      memberCount += listedIds.length;
+      pushMemberCount += targetIds.length;
     }
 
     for (let lastTokenId = 0; includeGuests; ) {
@@ -354,7 +373,7 @@ export class NotificationService {
       guestTokenCount += tokenRows.length;
     }
 
-    return { memberCount, guestTokenCount };
+    return { memberCount, pushMemberCount, guestTokenCount };
   }
 
   async getNotifications(params: {
