@@ -127,10 +127,12 @@ export class FeedController {
   }
 
   // 프로필 노래 커버 그리드. publicId 는 프로필 주인 (내 프로필이면 내 publicId)
+  // 로그인하지 않아도 볼 수 있다 (전체 공개 글만)
   @Get('profile/:publicId')
+  @OptionalAuth()
   async getProfileFeeds(
     @Param('publicId', ParseUUIDPipe) publicId: string,
-    @CurrentUserId() userId: number,
+    @CurrentUserId() userId: number | undefined,
     @Query() query: GetFeedQueryDto,
   ) {
     return this.feedService.getProfileFeeds({

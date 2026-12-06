@@ -16,7 +16,7 @@ import {
 import { UserService } from './user.service';
 import { ProfileImageService } from './profile-image.service';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { JwtAuthGuard, OptionalAuth } from '../auth/jwt-auth.guard';
 import { CurrentUserId } from '../auth/current-user-id.decorator';
 import { SignupOrJwtAuthGuard } from '../auth/signup-or-jwt-auth.guard';
 
@@ -81,10 +81,12 @@ export class UserController {
 
   // 공유 링크로 들어온 publicId 가 UUID 모양이 아니어도 없는 회원과 같게 404 를 준다
   // (앱은 404 면 '프로필을 확인할 수 없어요' Dialog 를 띄운다)
+  // 로그인하지 않아도 볼 수 있다 (나를 차단했는지는 보지 않는다)
   @Get(':id')
   @UseGuards(JwtAuthGuard)
+  @OptionalAuth()
   async getUser(
-    @CurrentUserId() userId: number,
+    @CurrentUserId() userId: number | undefined,
     @Param(
       'id',
       new ParseUUIDPipe({ errorHttpStatusCode: HttpStatus.NOT_FOUND }),

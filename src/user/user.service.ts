@@ -145,7 +145,8 @@ export class UserService {
   // 탈퇴한 회원이면 닉네임을 '(탈퇴한 회원)'으로, 아이디 · 사진을 비우고 isWithdrawn 을 true 로 준다.
   // 프로필 주인이 나(viewerId)를 차단했으면 닉네임만 두고 아이디 · 사진을 비우고 hasBlockedMe 를 true 로 준다.
   // 앱은 두 경우 모두 탈퇴 회원 모양(닉네임만 다르게)으로 보여주고 게시물을 숨긴다.
-  async getUserByPublicId(publicId: string, viewerId: number) {
+  // viewerId: 보는 사람. 로그인하지 않았으면 undefined 다
+  async getUserByPublicId(publicId: string, viewerId: number | undefined) {
     const withdrawnUser = await this.userRepository.findOne({
       select: { id: true, publicId: true },
       where: { publicId, withdrawnAt: Not(IsNull()) },
@@ -165,6 +166,10 @@ export class UserService {
     }
 
     const profile = await this.getUserProfile({ publicId }, false);
+
+    if (viewerId === undefined) {
+      return { ...profile, isWithdrawn: false, hasBlockedMe: false };
+    }
 
     const [{ blockCount }]: Array<{ blockCount: string }> =
       await this.dataSource.query(

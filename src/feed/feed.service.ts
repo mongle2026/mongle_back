@@ -1169,15 +1169,17 @@ export class FeedService {
    * (전체 공개 + 팔로우 중이면 팔로워 공개, 비공개는 안 보임, 차단 사이면 모두 안 보임). 최신순, feedId 커서.
    * 사용자 찾기·팔로우 확인을 따로 하지 않고 쿼리 하나로 불러옵니다. 없는 사용자·이용 제한 중인 사용자면 빈 목록입니다.
    */
+  // viewerId: 보는 사람. 로그인하지 않았으면 undefined 이고, NULL 로 넣어서
+  // 내 글 · 팔로워 공개 · 차단 조건이 모두 걸리지 않아 전체 공개 글만 남는다
   async getProfileFeeds(params: {
-    viewerId: number;
+    viewerId?: number;
     ownerPublicId: string;
     cursor?: number;
     limit?: number;
   }) {
     const { viewerId, ownerPublicId, cursor, limit } = params;
     const sql = new SqlParams();
-    const viewer = sql.add(viewerId);
+    const viewer = sql.add(viewerId ?? null);
 
     return this.findFeedCardPage({
       conditions: [
