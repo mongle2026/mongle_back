@@ -549,9 +549,18 @@ export class FeedService {
     };
   }
 
+  // 없는 피드(삭제 · 탈퇴한 회원의 글)여도 404를 던지지 않고 페이지를 보여주고 앱으로 넘긴다.
+  // 앱은 피드 상세 조회가 404 면 삭제된 피드 안내 Dialog를 띄운다. (프로필 공유 getUserShareMeta 와 같은 방식)
   async getFeedShareMeta(feedId: number) {
+    const fallback = (description: string) => ({
+      title: 'mongle',
+      description,
+      imageUrl: null,
+      siteName: 'mongle',
+    });
+
     if (!Number.isInteger(feedId) || feedId < 1) {
-      throw new BadRequestException('feedId가 올바르지 않습니다.');
+      return fallback('기록을 확인할 수 없어요.');
     }
 
     const feed = await this.dataSource
@@ -564,7 +573,7 @@ export class FeedService {
       .getOne();
 
     if (!feed) {
-      throw new NotFoundException('피드를 찾을 수 없습니다.');
+      return fallback('기록을 확인할 수 없어요.');
     }
 
     // 운영자가 가린 글은 링크 미리보기에도 내용을 보여주지 않는다

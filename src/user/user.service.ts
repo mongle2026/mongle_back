@@ -14,7 +14,12 @@ import { ProfileImageService } from './profile-image.service';
 import { notBlockedBetweenSql } from '../block/block.sql';
 import { DEFAULT_PROFILE_IMAGE_COUNT } from './default-profile-image';
 import { FollowEntity } from '../follow/entities/follow.entity';
-import { isRestrictedUser, WITHDRAWN_USER_NICKNAME } from './withdrawn-user';
+import { isUUID } from 'class-validator';
+import {
+  isRestrictedUser,
+  isWithdrawnUser,
+  WITHDRAWN_USER_NICKNAME,
+} from './withdrawn-user';
 
 @Injectable()
 export class UserService {
@@ -182,6 +187,59 @@ export class UserService {
       isRestricted: false,
       isWithdrawn: false,
       hasBlockedMe: true,
+    };
+  }
+
+  // 프로필 공유 웹페이지(GET /user/share/:publicId)의 미리보기 정보.
+  // 로그인 없이 열리므로 이용 제한 · 탈퇴 · 없는 회원은 이름과 사진을 보여주지 않는다.
+  // 없는 회원이어도 404 를 주지 않는다: 페이지가 앱으로 넘겨야 앱이 안내 Dialog를 띄울 수 있다
+  async getUserShareMeta(publicId: string) {
+    const fallback = (description: string) => ({
+      title: 'mongle',
+      description,
+      imageUrl: null,
+      siteName: 'mongle',
+    });
+
+    if (!isUUID(publicId)) {
+      return fallback('프로필을 확인할 수 없어요.');
+    }
+
+    const user = await this.userRepository.findOne({
+      select: {
+        id: true,
+        userCode: true,
+        nickname: true,
+        profileImageKey: true,
+        defaultProfileImageNo: true,
+        restrictedAt: true,
+        restrictedUntil: true,
+        withdrawnAt: true,
+      },
+      where: { publicId },
+    });
+
+    if (!user) {
+      return fallback('프로필을 확인할 수 없어요.');
+    }
+
+    if (isWithdrawnUser(user)) {
+      return fallback('탈퇴한 회원의 프로필입니다.');
+    }
+
+    if (isRestrictedUser(user)) {
+      return fallback('운영정책에 따라 가려진 프로필입니다.');
+    }
+
+    const userCode = user.userCode?.trim();
+    const nickname = user.nickname?.trim();
+    const authorLabel = userCode ? `@${userCode}` : nickname || '사용자';
+
+    return {
+      title: `[mongle] ${authorLabel}님의 프로필`,
+      description: `${nickname || authorLabel}님의 음악 기록을 mongle에서 만나보세요.`,
+      imageUrl: this.r2Service.getProfileImageUrl(user),
+      siteName: 'mongle',
     };
   }
 

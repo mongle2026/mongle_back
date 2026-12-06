@@ -10,6 +10,7 @@ import {
   ParseUUIDPipe,
   BadRequestException,
   DefaultValuePipe,
+  HttpStatus,
   UseGuards,
 } from '@nestjs/common';
 import { UserService } from './user.service';
@@ -78,11 +79,17 @@ export class UserController {
     return this.userService.updateProfile(userId, dto);
   }
 
+  // 공유 링크로 들어온 publicId 가 UUID 모양이 아니어도 없는 회원과 같게 404 를 준다
+  // (앱은 404 면 '프로필을 확인할 수 없어요' Dialog 를 띄운다)
   @Get(':id')
   @UseGuards(JwtAuthGuard)
   async getUser(
     @CurrentUserId() userId: number,
-    @Param('id', ParseUUIDPipe) publicId: string,
+    @Param(
+      'id',
+      new ParseUUIDPipe({ errorHttpStatusCode: HttpStatus.NOT_FOUND }),
+    )
+    publicId: string,
   ) {
     return this.userService.getUserByPublicId(publicId, userId);
   }
